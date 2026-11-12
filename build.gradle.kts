@@ -9,6 +9,15 @@ repositories {
     mavenCentral()
 }
 
+javafx {
+    version = "25"
+    modules = listOf("javafx.controls")
+}
+
+application {
+    mainClass.set("app.MainApp")
+}
+
 dependencies {
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
