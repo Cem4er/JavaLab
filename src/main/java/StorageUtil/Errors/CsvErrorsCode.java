@@ -1,0 +1,12 @@
+package StorageUtil.Errors;
+
+public enum CsvErrorsCode {
+    WRONG_FIELD_COUNT,
+    BAD_NUMBER,
+    INVALID_DATE,
+    INVALID_TIME,
+    INVALID_WEEKDAYS,
+    UNKNOWN_RECORD_TYPE,
+    EMPTY_REQUIRED_FIELD,
+    LOGICAL_ERROR
+}

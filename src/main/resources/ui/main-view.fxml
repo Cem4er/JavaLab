@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx"
+            xmlns:fx="http://javafx.com/fxml"
+            fx:controller="ui.MainController"
+            style="-fx-focus-color: transparent; -fx-faint-focus-color: transparent;">
+    <padding>
+        <Insets top="15" right="15" bottom="15" left="15"/>
+    </padding>
+
+    <!-- Таблица бронирований на весь экран с возможностью редактирования -->
+    <center>
+        <TableView fx:id="bookingsTable" editable="true" BorderPane.alignment="CENTER">
+            <columns>
+                <TableColumn fx:id="idCol" text="ID" prefWidth="60"/>
+                <TableColumn fx:id="typeCol" text="Тип" prefWidth="100"/>
+                <TableColumn fx:id="roomCol" text="Комната" prefWidth="80"/>
+                <TableColumn fx:id="employeeCol" text="Сотрудник" prefWidth="150"/>
+                <TableColumn fx:id="dateCol" text="Дата" prefWidth="130"/>
+                <TableColumn fx:id="startCol" text="Начало" prefWidth="90"/>
+                <TableColumn fx:id="endCol" text="Конец" prefWidth="90"/>
+                <TableColumn fx:id="extraCol" text="Дни недели" prefWidth="150"/>
+            </columns>
+        </TableView>
+    </center>
+
+    <!-- Нижняя панель с кнопками управления слева -->
+    <bottom>
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <BorderPane.margin>
+                <Insets top="12" bottom="0" left="0" right="0"/>
+            </BorderPane.margin>
+            <Button text="Сохранить изменения" onAction="#onSaveClick" style="-fx-cursor: hand;"/>
+            <Button text="Обновить таблицу" onAction="#onRefreshClick" style="-fx-cursor: hand;"/>
+            <Button text="Удалить выбранное" onAction="#onDeleteClick" style="-fx-cursor: hand; -fx-text-fill: #ff8080;"/>
+            <Label fx:id="statusLabel" text="Готово" style="-fx-text-fill: gray; -fx-padding: 3 0 0 10;"/>
+        </HBox>
+    </bottom>
+</BorderPane>
