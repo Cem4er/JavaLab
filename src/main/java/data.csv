@@ -1,4 +1,0 @@
-type,id,room,employee,data,start,end,weekdays
-BOOKING,1,2,Ivan Ivanovich,08.12.2008,20:10,22:12,
-REGULAR,33,33333,333333,08.12.2008,20:10,22:12,MONDAY|TUESDAY|FRIDAY
-PAST,233,445,fsd,08.12.2008,20:10,22:12,

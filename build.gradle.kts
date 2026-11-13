@@ -1,6 +1,7 @@
 plugins {
     id("java")
-    id ("application")
+    id("application")
+    id("org.openjfx.javafxplugin") version "0.1.0"
 }
 
 group = "org.example"
@@ -10,6 +11,11 @@ repositories {
     mavenCentral()
 }
 
+javafx {
+    version = "23" // Актуальная стабильная версия, совместимая с современными JDK
+    modules = listOf("javafx.controls", "javafx.fxml")
+}
+
 dependencies {
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -17,8 +23,9 @@ dependencies {
 }
 
 application {
-    mainClass.set("Main") // Обратите внимание на двойные кавычки и метод .set()
+    mainClass.set("ui.Launcher") // Запускаем через класс-обертку
 }
+
 tasks.test {
     useJUnitPlatform()
 }

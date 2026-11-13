@@ -1,0 +1,49 @@
+/* Основной фон окна и таблицы */
+.root {
+    -fx-base: #1e1e1e;
+    -fx-background: #121212;
+    -fx-control-inner-background: #1e1e1e;
+    -fx-control-inner-background-alt: #252525;
+    -fx-text-fill: #e0e0e0;
+}
+
+/* Верхняя панель и общие лейблы */
+.label {
+    -fx-text-fill: #e0e0e0;
+}
+
+/* Стили таблицы */
+.table-view {
+    -fx-background-color: #1e1e1e;
+    -fx-table-cell-border-color: #2c2c2c;
+}
+
+.table-view .column-header, .table-view .column-header-background .filler {
+    -fx-background-color: #2d2d2d;
+    -fx-text-fill: #ffffff;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+/* Цвет текста и ячеек таблицы */
+.table-row-cell {
+    -fx-background-color: #1e1e1e;
+    -fx-text-fill: #ffffff;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #222222;
+}
+
+/* Выделенная строка */
+.table-row-cell:filled:selected {
+    -fx-background-color: #005fb8;
+    -fx-table-cell-border-color: #005fb8;
+}
+
+.table-row-cell:filled:selected .text {
+    -fx-fill: white;
+}
