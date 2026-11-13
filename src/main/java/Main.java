@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 public static void main(String[] args) {
     System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
 
-    String path = "C:\\Users\\klimf\\IdeaProjects\\RoomReservation\\src\\main\\java\\data.csv";
+    String path = "src/main/java/data.csv";
 
     LocalTime start = LocalTime.of(20, 10);
     LocalTime end = LocalTime.of(22, 12);

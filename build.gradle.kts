@@ -1,5 +1,6 @@
 plugins {
     id("java")
+    id ("application")
 }
 
 group = "org.example"
@@ -15,6 +16,9 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+application {
+    mainClass.set("Main") // Обратите внимание на двойные кавычки и метод .set()
+}
 tasks.test {
     useJUnitPlatform()
 }
