@@ -1,0 +1,209 @@
+package view;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import model.MeetingRecords;
+
+public class MainView {
+
+    private final BorderPane root = new BorderPane();
+
+
+    private final TableView<MeetingRecords> bookingsTable =
+            new TableView<>();
+
+
+    private final TableColumn<MeetingRecords, String> idColumn =
+            new TableColumn<>("ID");
+
+    private final TableColumn<MeetingRecords, String> typeColumn =
+            new TableColumn<>("Тип");
+
+    private final TableColumn<MeetingRecords, String> roomColumn =
+            new TableColumn<>("Комната");
+
+    private final TableColumn<MeetingRecords, String> employeeColumn =
+            new TableColumn<>("Сотрудник");
+
+    private final TableColumn<MeetingRecords, String> dateColumn =
+            new TableColumn<>("Дата");
+
+    private final TableColumn<MeetingRecords, String> startColumn =
+            new TableColumn<>("Начало");
+
+    private final TableColumn<MeetingRecords, String> endColumn =
+            new TableColumn<>("Конец");
+
+    private final TableColumn<MeetingRecords, String> extraColumn =
+            new TableColumn<>("Доп. Сведения");
+
+
+
+    private final Button addButton = new Button("Добавить");
+    private final Button editButton = new Button("Изменить");
+    private final Button deleteButton = new Button("Удалить");
+
+    private final Button loadButton = new Button("Загрузить CSV");
+    private final Button saveButton = new Button("Сохранить CSV");
+
+
+
+    private final Label statusLabel = new Label("Готово");
+
+    public MainView() {
+        createLayout();
+    }
+
+    private void createLayout() {
+
+        Label title = new Label("Бронирование Комнат");
+        title.setStyle("-fx-font-size: 24px; -fx-font-weight: bold;");
+
+        HBox editPanel = new HBox(
+                10,
+                addButton,
+                editButton,
+                deleteButton
+        );
+
+        editPanel.setAlignment(Pos.CENTER_LEFT);
+
+
+
+        HBox filePanel = new HBox(
+                10,
+                loadButton,
+                saveButton
+        );
+
+        filePanel.setAlignment(Pos.CENTER_RIGHT);
+
+
+
+        HBox toolbar = new HBox(
+                15,
+                editPanel,
+                filePanel
+        );
+
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+
+
+
+        VBox topPanel = new VBox(
+                15,
+                title,
+                toolbar
+        );
+
+        topPanel.setPadding(new Insets(15));
+
+
+
+        bookingsTable.getColumns().addAll(
+                idColumn,
+                typeColumn,
+                roomColumn,
+                employeeColumn,
+                dateColumn,
+                startColumn,
+                endColumn,
+                extraColumn
+        );
+
+        bookingsTable.setColumnResizePolicy(
+                TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS
+        );
+
+        bookingsTable.setPlaceholder(
+                new Label("Нет.")
+        );
+
+        HBox bottomPanel = new HBox(statusLabel);
+        bottomPanel.setPadding(new Insets(10));
+        bottomPanel.setAlignment(Pos.CENTER_LEFT);
+
+        root.setTop(topPanel);
+        root.setCenter(bookingsTable);
+        root.setBottom(bottomPanel);
+
+        root.setPadding(new Insets(10));
+    }
+
+
+    public Parent getRoot() {
+        return root;
+    }
+
+
+    public TableView<MeetingRecords> getBookingsTable() {
+        return bookingsTable;
+    }
+
+
+    public Button getAddButton() {
+        return addButton;
+    }
+
+    public Button getEditButton() {
+        return editButton;
+    }
+
+    public Button getDeleteButton() {
+        return deleteButton;
+    }
+
+    public Button getLoadButton() {
+        return loadButton;
+    }
+
+    public Button getSaveButton() {
+        return saveButton;
+    }
+
+
+    public Label getStatusLabel() {
+        return statusLabel;
+    }
+
+
+    public TableColumn<MeetingRecords, String> getIdColumn() {
+        return idColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getTypeColumn() {
+        return typeColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getRoomColumn() {
+        return roomColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getEmployeeColumn() {
+        return employeeColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getDateColumn() {
+        return dateColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getStartColumn() {
+        return startColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getEndColumn() {
+        return endColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getExtraColumn() {
+        return extraColumn;
+    }
+}

@@ -16,10 +16,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class CsvReader {
+
+    final List<String> errors = new ArrayList<>();
+
+    public List<String> getErrors() {
+        return errors;
+    }
+
     public List<MeetingRecords> readFile(String filePath) throws IOException {
+
+        errors.clear();
 
         Path path = Path.of(filePath);
         List<MeetingRecords> parsedElements = new ArrayList<>();
+
 
         try (BufferedReader reader = Files.newBufferedReader(path)){
 
@@ -59,7 +69,7 @@ public class CsvReader {
                             //Проверка room
                             int room = 0;
                             try {
-                                id = Integer.parseInt(columns[2]);
+                                room = Integer.parseInt(columns[2]);
                             }
                             catch (NumberFormatException ex){
                                 throw new CsvParseException(CsvErrorsCode.BAD_NUMBER, lineNumber, "Неправильный тип данных в колонке: " + columns[2]);
@@ -107,7 +117,7 @@ public class CsvReader {
 
 
                             //Проверка логики (Начало брони раньше конца)
-                            if (start.isAfter(end)){
+                            if (start.isAfter(end) || start.equals(end)){
                                 throw new CsvParseException(CsvErrorsCode.LOGICAL_ERROR, lineNumber, "Ошибка логики (Начало брони раньше конца): " + start + " - " + end);
                             }
 
@@ -147,11 +157,12 @@ public class CsvReader {
                         }
                     }
                     catch (CsvParseException ex){
-                        System.out.println(
+                        errors.add(
                                 "Ошибка " + ex.getErrorCode()
                                         + " в строке " + ex.getLineNumber()
                                         + ": " + ex.getMessage()
                         );
+
                         skippedLines++;
                         continue;
                     }
