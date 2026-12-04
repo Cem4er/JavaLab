@@ -1,5 +1,6 @@
-package view;
+package controller;
 
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -11,9 +12,8 @@ import model.*;
 
 import java.time.DayOfWeek;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 public class BookingDialog {
 
@@ -38,21 +38,24 @@ public class BookingDialog {
     private final CheckBox saturday = new CheckBox("Суббота");
     private final CheckBox sunday = new CheckBox("Воскресенье");
 
-    private final List<CheckBox> weekdayBoxes = List.of(
+    private final CheckBox[] weekdayBoxes = {
             monday, tuesday, wednesday, thursday,
             friday, saturday, sunday
-    );
+    };
 
     private final MeetingRecords original;
-    private final List<MeetingRecords> existingBookings;
+    private final ObservableList<MeetingRecords> existingBookings;
+    private final Predicate<MeetingRecords> conflictValidator;
 
     public BookingDialog(
             Window owner,
             MeetingRecords original,
-            List<MeetingRecords> existingBookings
+            ObservableList<MeetingRecords> existingBookings,
+            Predicate<MeetingRecords> conflictValidator
     ) {
         this.original = original;
         this.existingBookings = existingBookings;
+        this.conflictValidator = conflictValidator;
 
         dialog.setTitle(original == null
                 ? "Добавление брони"
@@ -135,13 +138,13 @@ public class BookingDialog {
             boolean isRegular =
                     "Регулярная".equals(typeBox.getValue());
 
-            weekdayBoxes.forEach(box -> {
+            for (CheckBox box : weekdayBoxes) {
                 box.setDisable(!isRegular);
 
                 if (!isRegular) {
                     box.setSelected(false);
                 }
-            });
+            }
         });
 
         typeBox.fireEvent(new javafx.event.ActionEvent());
@@ -216,16 +219,24 @@ public class BookingDialog {
         MeetingRecords result;
 
         if ("Регулярная".equals(typeBox.getValue())) {
-            List<DayOfWeek> weekdays = new ArrayList<>();
+            DayOfWeek[] weekdays = new DayOfWeek[weekdayBoxes.length];
+            int count = 0;
 
             for (DayOfWeek day : DayOfWeek.values()) {
                 if (getCheckBox(day).isSelected()) {
-                    weekdays.add(day);
+                    weekdays[count] = day;
+                    count++;
                 }
             }
 
+            DayOfWeek[] exactWeekdays = new DayOfWeek[count];
+
+            for (int i = 0; i < count; i++) {
+                exactWeekdays[i] = weekdays[i];
+            }
+
             result = new RegularBooking(
-                    id, room, employee, date, start, end, weekdays
+                    id, room, employee, date, start, end, exactWeekdays
             );
 
         } else {
@@ -234,11 +245,14 @@ public class BookingDialog {
             );
         }
 
-        boolean idExists = existingBookings.stream()
-                .anyMatch(record ->
-                        record.getId() == result.getId()
-                                && record != original
-                );
+        boolean idExists = false;
+
+        for (MeetingRecords record : existingBookings) {
+            if (record.getId() == result.getId() && record != original) {
+                idExists = true;
+                break;
+            }
+        }
 
         if (idExists) {
             throw new IllegalArgumentException(
@@ -247,17 +261,39 @@ public class BookingDialog {
         }
 
         Editable editable = (Editable) result;
-        List<String> errors = editable.validate();
+        String[] errors = editable.validate();
 
-        if (!start.isBefore(end)) {
-            errors.add(
-                    "Время начала должно быть раньше времени окончания "
-            );
+        boolean invalidTime = !start.isBefore(end);
+
+        if (invalidTime || errors.length > 0) {
+            StringBuilder errorMessage = new StringBuilder();
+
+            for (String error : errors) {
+                if (!errorMessage.isEmpty()) {
+                    errorMessage.append("\n");
+                }
+
+                errorMessage.append(error);
+            }
+
+            if (invalidTime) {
+                if (!errorMessage.isEmpty()) {
+                    errorMessage.append("\n");
+                }
+
+                errorMessage.append(
+                        "Время начала должно быть раньше времени окончания"
+                );
+            }
+
+            throw new IllegalArgumentException(errorMessage.toString());
         }
 
-        if (!errors.isEmpty()) {
+        if (conflictValidator.test(result)) {
             throw new IllegalArgumentException(
-                    String.join("\n", errors)
+                    "В комнате №" + result.getRoom()
+                            + " уже существует бронь на выбранное время.\n"
+                            + "Выберите другую комнату или время."
             );
         }
 

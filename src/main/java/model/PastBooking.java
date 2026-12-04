@@ -5,16 +5,6 @@ import java.time.LocalTime;
 
 public record PastBooking(int id, int room, String employee, LocalDate date, LocalTime startTime, LocalTime endTime) implements MeetingRecords{
 
-    public PastBooking(int id, int room, String employee, LocalDate date, LocalTime startTime, LocalTime endTime){
-            this.id = id;
-            this.room = room;
-            this.employee = employee;
-            this.date = date;
-            this.startTime = startTime;
-            this.endTime = endTime;
-    }
-
-
     @Override
     public int getId() {
         return id;

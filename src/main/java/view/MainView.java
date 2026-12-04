@@ -1,12 +1,17 @@
 package view;
 
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -16,10 +21,10 @@ public class MainView {
 
     private final BorderPane root = new BorderPane();
 
-
     private final TableView<MeetingRecords> bookingsTable =
             new TableView<>();
 
+    private final TreePanel treePanel = new TreePanel();
 
     private final TableColumn<MeetingRecords, String> idColumn =
             new TableColumn<>("ID");
@@ -45,18 +50,25 @@ public class MainView {
     private final TableColumn<MeetingRecords, String> extraColumn =
             new TableColumn<>("Доп. Сведения");
 
-
-
     private final Button addButton = new Button("Добавить");
     private final Button editButton = new Button("Изменить");
     private final Button deleteButton = new Button("Удалить");
 
-    private final Button loadButton = new Button("Загрузить CSV");
-    private final Button saveButton = new Button("Сохранить CSV");
+    private final Button loadButton = new Button("Загрузить файл");
+    private final Button saveButton = new Button("Сохранить файл");
+    private final Button measurementsButton = new Button("Замеры");
+    private final Button concurrencyButton = new Button("Конкурентность");
 
+    private final TextField generationCountField = new TextField("100");
+    private final Button generateButton = new Button("Сгенерировать");
+    private final Button cancelGenerationButton = new Button("Отменить");
 
+    private final DatePicker searchDatePicker = new DatePicker();
+    private final Button searchDateButton = new Button("Найти по дате");
 
     private final Label statusLabel = new Label("Готово");
+
+    private final ProgressBar progressBar = new ProgressBar(0);
 
     public MainView() {
         createLayout();
@@ -76,27 +88,50 @@ public class MainView {
 
         editPanel.setAlignment(Pos.CENTER_LEFT);
 
+        generationCountField.setPrefWidth(80);
+        generationCountField.setPromptText("Количество");
 
+        HBox generationPanel = new HBox(
+                10,
+                new Label("Количество строк:"),
+                generationCountField,
+                generateButton,
+                cancelGenerationButton
+        );
+
+        generationPanel.setAlignment(Pos.CENTER_LEFT);
+        cancelGenerationButton.setDisable(true);
+
+        searchDatePicker.setPromptText("Выберите дату");
+        searchDatePicker.setPrefWidth(140);
+
+        HBox searchPanel = new HBox(
+                10,
+                searchDatePicker,
+                searchDateButton
+        );
+
+        searchPanel.setAlignment(Pos.CENTER_LEFT);
 
         HBox filePanel = new HBox(
                 10,
                 loadButton,
-                saveButton
+                saveButton,
+                measurementsButton,
+                concurrencyButton
         );
 
         filePanel.setAlignment(Pos.CENTER_RIGHT);
 
-
-
         HBox toolbar = new HBox(
                 15,
                 editPanel,
+                generationPanel,
+                searchPanel,
                 filePanel
         );
 
         toolbar.setAlignment(Pos.CENTER_LEFT);
-
-
 
         VBox topPanel = new VBox(
                 15,
@@ -105,8 +140,6 @@ public class MainView {
         );
 
         topPanel.setPadding(new Insets(15));
-
-
 
         bookingsTable.getColumns().addAll(
                 idColumn,
@@ -124,30 +157,48 @@ public class MainView {
         );
 
         bookingsTable.setPlaceholder(
-                new Label("Нет.")
+                new Label("Нет бронирований")
         );
 
-        HBox bottomPanel = new HBox(statusLabel);
+        SplitPane centerPanel = new SplitPane(
+                bookingsTable,
+                treePanel
+        );
+
+        centerPanel.setOrientation(Orientation.VERTICAL);
+        centerPanel.setDividerPositions(0.5);
+
+        progressBar.setPrefWidth(180);
+        progressBar.setVisible(false);
+        progressBar.setManaged(false);
+
+        HBox bottomPanel = new HBox(
+                15,
+                statusLabel,
+                progressBar
+        );
+
         bottomPanel.setPadding(new Insets(10));
         bottomPanel.setAlignment(Pos.CENTER_LEFT);
 
         root.setTop(topPanel);
-        root.setCenter(bookingsTable);
+        root.setCenter(centerPanel);
         root.setBottom(bottomPanel);
 
         root.setPadding(new Insets(10));
     }
 
-
     public Parent getRoot() {
         return root;
     }
-
 
     public TableView<MeetingRecords> getBookingsTable() {
         return bookingsTable;
     }
 
+    public TreePanel getTreePanel() {
+        return treePanel;
+    }
 
     public Button getAddButton() {
         return addButton;
@@ -169,11 +220,41 @@ public class MainView {
         return saveButton;
     }
 
+    public Button getMeasurementsButton() {
+        return measurementsButton;
+    }
+
+    public Button getConcurrencyButton() {
+        return concurrencyButton;
+    }
+
+    public TextField getGenerationCountField() {
+        return generationCountField;
+    }
+
+    public Button getGenerateButton() {
+        return generateButton;
+    }
+
+    public Button getCancelGenerationButton() {
+        return cancelGenerationButton;
+    }
+
+    public DatePicker getSearchDatePicker() {
+        return searchDatePicker;
+    }
+
+    public Button getSearchDateButton() {
+        return searchDateButton;
+    }
 
     public Label getStatusLabel() {
         return statusLabel;
     }
 
+    public ProgressBar getProgressBar() {
+        return progressBar;
+    }
 
     public TableColumn<MeetingRecords, String> getIdColumn() {
         return idColumn;

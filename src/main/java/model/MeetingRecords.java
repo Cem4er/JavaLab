@@ -1,9 +1,18 @@
 package model;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "recordType")
+@JsonSubTypes({
+        @JsonSubTypes.Type(value = Booking.class, name = "booking"),
+        @JsonSubTypes.Type(value = RegularBooking.class, name = "regularBooking"),
+        @JsonSubTypes.Type(value = PastBooking.class, name = "pastBooking")
+})
 public interface MeetingRecords {
     int getId();
     int getRoom();

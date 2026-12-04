@@ -1,9 +1,10 @@
 package model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.ArrayList;
-import java.util.List;
 
 public class Booking implements Editable, MeetingRecords {
     private int id;
@@ -14,7 +15,14 @@ public class Booking implements Editable, MeetingRecords {
     private LocalTime endTime;
 
 
-    public Booking(int id, int room, String employee, LocalDate date, LocalTime startTime, LocalTime endTime){
+    @JsonCreator
+    public Booking(
+            @JsonProperty("id") int id,
+            @JsonProperty("room") int room,
+            @JsonProperty("employee") String employee,
+            @JsonProperty("date") LocalDate date,
+            @JsonProperty("startTime") LocalTime startTime,
+            @JsonProperty("endTime") LocalTime endTime) {
         this.id = id;
         this.room = room;
         this.employee = employee;
@@ -77,29 +85,34 @@ public class Booking implements Editable, MeetingRecords {
 
 
     @Override
-    public List<String> validate() {
-        List<String> errors = new ArrayList<>();
+    public String[] validate() {
+        String[] errors = new String[6];
+        int count = 0;
 
         if(id < 0){
-            errors.add("Неверный ID");
+            errors[count++] = "Неверный ID";
         }
         if (room <= 0) {
-            errors.add("Неверный номер комнаты");
+            errors[count++] = "Неверный номер комнаты";
         }
         if (employee == null || employee.isBlank()) {
-            errors.add("Имя сотрудника не указано");
+            errors[count++] = "Имя сотрудника не указано";
         }
         if (date == null){
-            errors.add("Дата не указана");
+            errors[count++] = "Дата не указана";
         }
         if (startTime == null){
-            errors.add("Время начала не указано");
+            errors[count++] = "Время начала не указано";
         }
         if (endTime == null){
-            errors.add("Время конца не указано");
+            errors[count++] = "Время конца не указано";
         }
 
-        return errors;
+        String[] result = new String[count];
+
+        System.arraycopy(errors, 0, result, 0, count);
+
+        return result;
     }
 
     @Override
