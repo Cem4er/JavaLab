@@ -1,3 +1,4 @@
+
 package StorageUtil;
 
 import StorageUtil.Errors.CsvErrorsCode;
@@ -16,44 +17,77 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.function.BiConsumer;
 
 public class CsvReader {
-
-    private static final int NUMBER_OF_FIELDS = 8;
+    private static final int V1_FIELD_COUNT = 8;
+    private static final int V2_FIELD_COUNT = 9;
+    private static final int V3_FIELD_COUNT = 10;
     private static final int INITIAL_ARRAY_CAPACITY = 10;
 
     private String[] errors = new String[INITIAL_ARRAY_CAPACITY];
-    private int errorCount = 0;
+    private int errorCount;
 
     public String[] getErrors() {
-        String[] result = new String[errorCount];
-        System.arraycopy(errors, 0, result, 0, errorCount);
-        return result;
+        return Arrays.copyOf(errors, errorCount);
+    }
+
+    public int getFileVersion(String filePath) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(
+                Path.of(filePath), StandardCharsets.UTF_8
+        )) {
+            String header = reader.readLine();
+
+            if (header == null || header.isBlank()) {
+                throw new IOException("CSV-файл пуст или не содержит заголовок");
+            }
+
+            String[] columns = parseCsvLine(header, 1);
+
+            if (columns.length == V1_FIELD_COUNT
+                    && "weekdays".equalsIgnoreCase(columns[7].trim())) {
+                return 1;
+            }
+
+            if (columns.length == V2_FIELD_COUNT
+                    && "purpose".equalsIgnoreCase(columns[8].trim())) {
+                return 2;
+            }
+
+            if (columns.length == V3_FIELD_COUNT
+                    && "purpose".equalsIgnoreCase(columns[8].trim())
+                    && "participantsCount".equalsIgnoreCase(columns[9].trim())) {
+                return 3;
+            }
+
+            throw new IOException("Неизвестный заголовок CSV-файла");
+        } catch (CsvParseException exception) {
+            throw new IOException("Некорректный заголовок CSV-файла", exception);
+        }
     }
 
     public MeetingRecords[] readFile(String filePath) throws IOException {
-        return readFile(filePath, (processed, total) -> { });
+        return readFile(filePath, (processed, total) -> {
+        });
     }
 
     public MeetingRecords[] readFile(
             String filePath,
             BiConsumer<Long, Long> progressListener
     ) throws IOException {
-
         if (filePath == null || filePath.isBlank()) {
             throw new IllegalArgumentException("Путь к CSV-файлу не задан");
         }
 
         if (progressListener == null) {
-            throw new IllegalArgumentException(
-                    "Обработчик прогресса не может быть null"
-            );
+            throw new IllegalArgumentException("Обработчик прогресса не может быть null");
         }
 
         errorCount = 0;
 
         Path path = Path.of(filePath);
+        int version = getFileVersion(filePath);
         long totalLines;
 
         try (var lines = Files.lines(path, StandardCharsets.UTF_8)) {
@@ -61,18 +95,13 @@ public class CsvReader {
         }
 
         long progressTotal = Math.max(totalLines, 1);
-
-        MeetingRecords[] parsedElements =
-                new MeetingRecords[INITIAL_ARRAY_CAPACITY];
-
+        MeetingRecords[] parsedElements = new MeetingRecords[INITIAL_ARRAY_CAPACITY];
         int parsedCount = 0;
         long processedLines = 0;
-        boolean isFirstLine = true;
 
-        try (BufferedReader reader =
-                     Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             String line;
+            boolean isFirstLine = true;
 
             while ((line = reader.readLine()) != null) {
                 processedLines++;
@@ -84,147 +113,22 @@ public class CsvReader {
                 }
 
                 try {
-                    String[] columns =
-                            parseCsvLine(line, (int) processedLines);
-
-                    if (columns.length != NUMBER_OF_FIELDS) {
-                        throw new CsvParseException(
-                                CsvErrorsCode.WRONG_FIELD_COUNT,
-                                (int) processedLines,
-                                "Неправильное число полей (" +
-                                        columns.length + ")"
-                        );
-                    }
-
-                    String type = columns[0].trim();
-
-                    int id = parsePositiveNumber(
-                            columns[1],
-                            (int) processedLines,
-                            "ID"
-                    );
-
-                    int room = parsePositiveNumber(
-                            columns[2],
-                            (int) processedLines,
-                            "комната"
-                    );
-
-                    String employee = columns[3].trim();
-
-                    if (employee.isEmpty()) {
-                        throw new CsvParseException(
-                                CsvErrorsCode.EMPTY_REQUIRED_FIELD,
-                                (int) processedLines,
-                                "Не заполнено обязательное поле сотрудника"
-                        );
-                    }
-
-                    LocalDate date;
-
-                    try {
-                        date = LocalDate.parse(
-                                columns[4].trim(),
-                                MeetingRecords.DATE_FORMATTER
-                        );
-                    } catch (DateTimeParseException ex) {
-                        throw new CsvParseException(
-                                CsvErrorsCode.INVALID_DATE,
-                                (int) processedLines,
-                                "Неправильный формат даты: " + columns[4]
-                        );
-                    }
-
-                    LocalTime start = parseTime(
-                            columns[5],
+                    MeetingRecords record = parseRecord(
+                            parseCsvLine(line, (int) processedLines),
+                            version,
                             (int) processedLines
                     );
-
-                    LocalTime end = parseTime(
-                            columns[6],
-                            (int) processedLines
-                    );
-
-                    if (!start.isBefore(end)) {
-                        throw new CsvParseException(
-                                CsvErrorsCode.LOGICAL_ERROR,
-                                (int) processedLines,
-                                "Начало брони должно быть раньше конца: " +
-                                        start + " - " + end
-                        );
-                    }
-
-                    MeetingRecords record;
-
-                    try {
-                        switch (type) {
-                            case "BOOKING" -> record = new Booking(
-                                    id, room, employee, date, start, end
-                            );
-
-                            case "REGULAR" -> {
-                                DayOfWeek[] weekdays;
-
-                                try {
-                                    weekdays =
-                                            RegularBooking.StringToWeekdays(
-                                                    columns[7].trim()
-                                            );
-                                } catch (IllegalArgumentException ex) {
-                                    throw new CsvParseException(
-                                            CsvErrorsCode.INVALID_WEEKDAYS,
-                                            (int) processedLines,
-                                            "Ошибка в днях недели: " +
-                                                    columns[7]
-                                    );
-                                }
-
-                                record = new RegularBooking(
-                                        id,
-                                        room,
-                                        employee,
-                                        date,
-                                        start,
-                                        end,
-                                        weekdays
-                                );
-                            }
-
-                            case "PAST" -> record = new PastBooking(
-                                    id, room, employee, date, start, end
-                            );
-
-                            default -> throw new CsvParseException(
-                                    CsvErrorsCode.UNKNOWN_RECORD_TYPE,
-                                    (int) processedLines,
-                                    "Неизвестный тип бронирования: " + type
-                            );
-                        }
-
-                    } catch (CsvParseException ex) {
-                        throw ex;
-
-                    } catch (IllegalArgumentException ex) {
-                        throw new CsvParseException(
-                                CsvErrorsCode.LOGICAL_ERROR,
-                                (int) processedLines,
-                                "Некорректные данные бронирования: " +
-                                        ex.getMessage()
-                        );
-                    }
 
                     if (parsedCount == parsedElements.length) {
                         parsedElements = expandArray(parsedElements);
                     }
 
-                    parsedElements[parsedCount] = record;
-                    parsedCount++;
-
-                } catch (CsvParseException ex) {
+                    parsedElements[parsedCount++] = record;
+                } catch (CsvParseException exception) {
                     addError(
-                            "Ошибка " + ex.getErrorCode()
-                                    + " в строке " + ex.getLineNumber()
-                                    + ": " + ex.getMessage()
+                            "Ошибка " + exception.getErrorCode()
+                                    + " в строке " + exception.getLineNumber()
+                                    + ": " + exception.getMessage()
                     );
                 }
 
@@ -236,30 +140,121 @@ public class CsvReader {
             progressListener.accept(1L, 1L);
         }
 
-        MeetingRecords[] result =
-                new MeetingRecords[parsedCount];
-
-        System.arraycopy(
-                parsedElements,
-                0,
-                result,
-                0,
-                parsedCount
-        );
-
-        return result;
+        return Arrays.copyOf(parsedElements, parsedCount);
     }
 
-    private String[] parseCsvLine(
-            String line,
+    private MeetingRecords parseRecord(
+            String[] columns,
+            int version,
             int lineNumber
     ) throws CsvParseException {
+        int expectedCount = version == 1
+                ? V1_FIELD_COUNT
+                : version == 2 ? V2_FIELD_COUNT : V3_FIELD_COUNT;
 
+        if (columns.length != expectedCount) {
+            throw new CsvParseException(
+                    CsvErrorsCode.WRONG_FIELD_COUNT,
+                    lineNumber,
+                    "Неправильное число полей (" + columns.length + ")"
+            );
+        }
+
+        String type = columns[0].trim();
+        String purpose = version >= 2 ? columns[8].trim() : "Не указана";
+        int participantsCount = version >= 3
+                ? parsePositiveNumber(columns[9], lineNumber, "participantsCount")
+                : 1;
+
+        int id = parsePositiveNumber(columns[1], lineNumber, "ID");
+        int room = parsePositiveNumber(columns[2], lineNumber, "комната");
+        String employee = columns[3].trim();
+
+        if (employee.isEmpty()) {
+            throw new CsvParseException(
+                    CsvErrorsCode.EMPTY_REQUIRED_FIELD,
+                    lineNumber,
+                    "Не заполнено обязательное поле сотрудника"
+            );
+        }
+
+        LocalDate date;
+
+        try {
+            date = LocalDate.parse(columns[4].trim(), MeetingRecords.DATE_FORMATTER);
+        } catch (DateTimeParseException exception) {
+            throw new CsvParseException(
+                    CsvErrorsCode.INVALID_DATE,
+                    lineNumber,
+                    "Неправильный формат даты: " + columns[4]
+            );
+        }
+
+        LocalTime start = parseTime(columns[5], lineNumber);
+        LocalTime end = parseTime(columns[6], lineNumber);
+
+        if (!start.isBefore(end)) {
+            throw new CsvParseException(
+                    CsvErrorsCode.LOGICAL_ERROR,
+                    lineNumber,
+                    "Начало брони должно быть раньше конца: " + start + " - " + end
+            );
+        }
+
+        try {
+            return switch (type) {
+                case "BOOKING" -> new Booking(
+                        id, room, employee, date, start, end, purpose, participantsCount
+                );
+                case "REGULAR" -> {
+                    DayOfWeek[] weekdays;
+
+                    try {
+                        weekdays = RegularBooking.StringToWeekdays(columns[7].trim());
+                    } catch (IllegalArgumentException exception) {
+                        throw new CsvParseException(
+                                CsvErrorsCode.INVALID_WEEKDAYS,
+                                lineNumber,
+                                "Ошибка в днях недели: " + columns[7]
+                        );
+                    }
+
+                    yield new RegularBooking(
+                            id,
+                            room,
+                            employee,
+                            date,
+                            start,
+                            end,
+                            weekdays,
+                            purpose,
+                            participantsCount
+                    );
+                }
+                case "PAST" -> new PastBooking(
+                        id, room, employee, date, start, end, purpose, participantsCount
+                );
+                default -> throw new CsvParseException(
+                        CsvErrorsCode.UNKNOWN_RECORD_TYPE,
+                        lineNumber,
+                        "Неизвестный тип бронирования: " + type
+                );
+            };
+        } catch (CsvParseException exception) {
+            throw exception;
+        } catch (IllegalArgumentException exception) {
+            throw new CsvParseException(
+                    CsvErrorsCode.LOGICAL_ERROR,
+                    lineNumber,
+                    "Некорректные данные бронирования: " + exception.getMessage()
+            );
+        }
+    }
+
+    private String[] parseCsvLine(String line, int lineNumber) throws CsvParseException {
         String[] columns = new String[INITIAL_ARRAY_CAPACITY];
         int columnCount = 0;
-
         StringBuilder field = new StringBuilder();
-
         boolean insideQuotes = false;
         boolean quoteClosed = false;
 
@@ -268,21 +263,16 @@ public class CsvReader {
 
             if (insideQuotes) {
                 if (current == '"') {
-                    if (i + 1 < line.length()
-                            && line.charAt(i + 1) == '"') {
-
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
                         field.append('"');
                         i++;
-
                     } else {
                         insideQuotes = false;
                         quoteClosed = true;
                     }
-
                 } else {
                     field.append(current);
                 }
-
                 continue;
             }
 
@@ -295,12 +285,9 @@ public class CsvReader {
                     columns = expandStringArray(columns);
                 }
 
-                columns[columnCount] = field.toString();
-                columnCount++;
-
+                columns[columnCount++] = field.toString();
                 field.setLength(0);
                 quoteClosed = false;
-
                 continue;
             }
 
@@ -309,18 +296,13 @@ public class CsvReader {
                     columns = expandStringArray(columns);
                 }
 
-                columns[columnCount] = field.toString();
-                columnCount++;
-
+                columns[columnCount++] = field.toString();
                 field.setLength(0);
-
             } else if (current == '"') {
                 if (field.length() != 0) {
                     throw malformedCsvLine(lineNumber);
                 }
-
                 insideQuotes = true;
-
             } else {
                 field.append(current);
             }
@@ -334,20 +316,8 @@ public class CsvReader {
             columns = expandStringArray(columns);
         }
 
-        columns[columnCount] = field.toString();
-        columnCount++;
-
-        String[] result = new String[columnCount];
-
-        System.arraycopy(
-                columns,
-                0,
-                result,
-                0,
-                columnCount
-        );
-
-        return result;
+        columns[columnCount++] = field.toString();
+        return Arrays.copyOf(columns, columnCount);
     }
 
     private CsvParseException malformedCsvLine(int lineNumber) {
@@ -363,18 +333,15 @@ public class CsvReader {
             int lineNumber,
             String fieldName
     ) throws CsvParseException {
-
         final int number;
 
         try {
             number = Integer.parseInt(value.trim());
-
-        } catch (NumberFormatException ex) {
+        } catch (NumberFormatException exception) {
             throw new CsvParseException(
                     CsvErrorsCode.BAD_NUMBER,
                     lineNumber,
-                    "Неправильное числовое значение в поле " +
-                            fieldName + ": " + value
+                    "Неправильное числовое значение в поле " + fieldName + ": " + value
             );
         }
 
@@ -382,26 +349,17 @@ public class CsvReader {
             throw new CsvParseException(
                     CsvErrorsCode.LOGICAL_ERROR,
                     lineNumber,
-                    "Поле " + fieldName +
-                            " должно быть положительным: " + number
+                    "Поле " + fieldName + " должно быть положительным: " + number
             );
         }
 
         return number;
     }
 
-    private LocalTime parseTime(
-            String value,
-            int lineNumber
-    ) throws CsvParseException {
-
+    private LocalTime parseTime(String value, int lineNumber) throws CsvParseException {
         try {
-            return LocalTime.parse(
-                    value.trim(),
-                    MeetingRecords.TIME_FORMATTER
-            );
-
-        } catch (DateTimeParseException ex) {
+            return LocalTime.parse(value.trim(), MeetingRecords.TIME_FORMATTER);
+        } catch (DateTimeParseException exception) {
             throw new CsvParseException(
                     CsvErrorsCode.INVALID_TIME,
                     lineNumber,
@@ -415,36 +373,18 @@ public class CsvReader {
             errors = expandStringArray(errors);
         }
 
-        errors[errorCount] = error;
-        errorCount++;
+        errors[errorCount++] = error;
     }
 
     private MeetingRecords[] expandArray(MeetingRecords[] array) {
-        MeetingRecords[] newArray =
-                new MeetingRecords[array.length * 2];
-
-        System.arraycopy(
-                array,
-                0,
-                newArray,
-                0,
-                array.length
-        );
-
+        MeetingRecords[] newArray = new MeetingRecords[array.length * 2];
+        System.arraycopy(array, 0, newArray, 0, array.length);
         return newArray;
     }
 
     private String[] expandStringArray(String[] array) {
         String[] newArray = new String[array.length * 2];
-
-        System.arraycopy(
-                array,
-                0,
-                newArray,
-                0,
-                array.length
-        );
-
+        System.arraycopy(array, 0, newArray, 0, array.length);
         return newArray;
     }
 }

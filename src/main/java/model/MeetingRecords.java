@@ -1,3 +1,4 @@
+
 package model;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -15,14 +16,23 @@ import java.time.format.DateTimeFormatter;
 })
 public interface MeetingRecords {
     int getId();
+
     int getRoom();
+
     String getEmployee();
+
+    String getPurpose();
+
+    int getParticipantsCount();
+
     LocalDate getDate();
+
     LocalTime getStartTime();
+
     LocalTime getEndTime();
 
-    static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-    static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     String ToString();
 }

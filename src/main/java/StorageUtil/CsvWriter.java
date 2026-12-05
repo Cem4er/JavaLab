@@ -1,16 +1,30 @@
+
 package StorageUtil;
 
-import model.*;
+import model.Booking;
+import model.MeetingRecords;
+import model.PastBooking;
+import model.RegularBooking;
 
-import java.nio.file.StandardOpenOption;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 public class CsvWriter {
-
     public void writeFile(String filePath, MeetingRecords[] objects) throws IOException {
+        writeFile(filePath, objects, 3);
+    }
+
+    public void writeFile(String filePath, MeetingRecords[] objects, int version) throws IOException {
+        if (objects == null) {
+            throw new IllegalArgumentException("Массив записей не может быть null");
+        }
+
+        if (version < 1 || version > 3) {
+            throw new IOException("Неподдерживаемая версия CSV-формата: " + version);
+        }
 
         Path path = Path.of(filePath);
 
@@ -19,52 +33,72 @@ public class CsvWriter {
                 StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING
         )) {
+            if (version == 1) {
+                writer.write("type,id,room,employee,data,start,end,weekdays");
+            } else if (version == 2) {
+                writer.write("type,id,room,employee,data,start,end,weekdays,purpose");
+            } else {
+                writer.write("type,id,room,employee,data,start,end,weekdays,purpose,participantsCount");
+            }
 
-            writer.write("type,id,room,employee,data,start,end,weekdays");
             writer.newLine();
 
             for (MeetingRecords record : objects) {
-
-                if (record instanceof RegularBooking) {
-
-                    writer.write("REGULAR,"
-                            + record.getId() + ","
-                            + record.getRoom() + ","
-                            + record.getEmployee() + ","
-                            + record.getDate().format(MeetingRecords.DATE_FORMATTER) + ","
-                            + record.getStartTime().format(MeetingRecords.TIME_FORMATTER) + ","
-                            + record.getEndTime().format(MeetingRecords.TIME_FORMATTER) + ","
-                            + ((RegularBooking) record).WeekdaysToString());
-
-                    writer.newLine();
+                if (record == null) {
+                    throw new IOException("Массив содержит null вместо записи");
                 }
 
-                else if (record instanceof Booking) {
+                String type;
+                String weekdays = "";
 
-                    writer.write("BOOKING,"
-                            + record.getId() + ","
-                            + record.getRoom() + ","
-                            + record.getEmployee() + ","
-                            + record.getDate().format(MeetingRecords.DATE_FORMATTER) + ","
-                            + record.getStartTime().format(MeetingRecords.TIME_FORMATTER) + ","
-                            + record.getEndTime().format(MeetingRecords.TIME_FORMATTER) + ",");
-
-                    writer.newLine();
+                if (record instanceof RegularBooking regular) {
+                    type = "REGULAR";
+                    weekdays = regular.WeekdaysToString();
+                } else if (record instanceof Booking) {
+                    type = "BOOKING";
+                } else if (record instanceof PastBooking) {
+                    type = "PAST";
+                } else {
+                    throw new IOException("Неизвестный тип записи: " + record.getClass().getName());
                 }
 
-                else if (record instanceof PastBooking) {
+                StringBuilder line = new StringBuilder();
 
-                    writer.write("PAST,"
-                            + record.getId() + ","
-                            + record.getRoom() + ","
-                            + record.getEmployee() + ","
-                            + record.getDate().format(MeetingRecords.DATE_FORMATTER) + ","
-                            + record.getStartTime().format(MeetingRecords.TIME_FORMATTER) + ","
-                            + record.getEndTime().format(MeetingRecords.TIME_FORMATTER) + ",");
+                line.append(type).append(',')
+                        .append(record.getId()).append(',')
+                        .append(record.getRoom()).append(',')
+                        .append(escapeCsv(record.getEmployee())).append(',')
+                        .append(record.getDate().format(MeetingRecords.DATE_FORMATTER)).append(',')
+                        .append(record.getStartTime().format(MeetingRecords.TIME_FORMATTER)).append(',')
+                        .append(record.getEndTime().format(MeetingRecords.TIME_FORMATTER)).append(',')
+                        .append(escapeCsv(weekdays));
 
-                    writer.newLine();
+                if (version >= 2) {
+                    line.append(',').append(escapeCsv(record.getPurpose()));
                 }
+
+                if (version >= 3) {
+                    line.append(',').append(record.getParticipantsCount());
+                }
+
+                writer.write(line.toString());
+                writer.newLine();
             }
         }
+    }
+
+    private String escapeCsv(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        if (value.contains(",")
+                || value.contains("\"")
+                || value.contains("\n")
+                || value.contains("\r")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+
+        return value;
     }
 }

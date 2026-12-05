@@ -1,13 +1,14 @@
+
 package model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.DayOfWeek;
 
-public class RegularBooking extends Booking{
+public class RegularBooking extends Booking {
     private DayOfWeek[] weekdays = new DayOfWeek[0];
 
     @JsonCreator
@@ -18,36 +19,65 @@ public class RegularBooking extends Booking{
             @JsonProperty("date") LocalDate date,
             @JsonProperty("startTime") LocalTime startTime,
             @JsonProperty("endTime") LocalTime endTime,
-            @JsonProperty("weekdays") DayOfWeek[] weekdays) {
-        super(id, room, employee, date, startTime, endTime);
+            @JsonProperty("weekdays") DayOfWeek[] weekdays,
+            @JsonProperty("purpose") String purpose,
+            @JsonProperty("participantsCount") Integer participantsCount
+    ) {
+        super(id, room, employee, date, startTime, endTime, purpose, participantsCount);
         setWeekdays(weekdays);
     }
 
+    public RegularBooking(
+            int id,
+            int room,
+            String employee,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            DayOfWeek[] weekdays,
+            String purpose,
+            int participantsCount
+    ) {
+        this(id, room, employee, date, startTime, endTime, weekdays, purpose, Integer.valueOf(participantsCount));
+    }
 
-    public DayOfWeek[] getWeekdays(){
+    public RegularBooking(
+            int id,
+            int room,
+            String employee,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            DayOfWeek[] weekdays,
+            String purpose
+    ) {
+        this(id, room, employee, date, startTime, endTime, weekdays, purpose, 1);
+    }
+
+    public RegularBooking(
+            int id,
+            int room,
+            String employee,
+            LocalDate date,
+            LocalTime startTime,
+            LocalTime endTime,
+            DayOfWeek[] weekdays
+    ) {
+        this(id, room, employee, date, startTime, endTime, weekdays, "Не указана", 1);
+    }
+
+    public DayOfWeek[] getWeekdays() {
         return weekdays.clone();
     }
 
-
     public void setWeekdays(DayOfWeek[] weekdays) {
-        if (weekdays == null){
-            this.weekdays = new DayOfWeek[0];
-        }
-        else{
-            this.weekdays = weekdays.clone();
-        }
-
+        this.weekdays = weekdays == null ? new DayOfWeek[0] : weekdays.clone();
     }
-
-
 
     @Override
     public String[] validate() {
-
         String[] baseErrors = super.validate();
-
         int additionalErrors = weekdays.length == 0 ? 1 : 0;
-
         String[] errors = new String[baseErrors.length + additionalErrors];
 
         System.arraycopy(baseErrors, 0, errors, 0, baseErrors.length);
@@ -59,15 +89,13 @@ public class RegularBooking extends Booking{
         return errors;
     }
 
-    public String WeekdaysToString(){
+    public String WeekdaysToString() {
         StringBuilder result = new StringBuilder();
 
-        for (DayOfWeek day : weekdays){
-
-            if(!result.isEmpty()){
+        for (DayOfWeek day : weekdays) {
+            if (!result.isEmpty()) {
                 result.append("|");
             }
-
             result.append(day);
         }
 
@@ -75,7 +103,6 @@ public class RegularBooking extends Booking{
     }
 
     public static DayOfWeek[] StringToWeekdays(String stringDays) {
-
         if (stringDays == null || stringDays.isBlank()) {
             return new DayOfWeek[0];
         }
@@ -92,6 +119,14 @@ public class RegularBooking extends Booking{
 
     @Override
     public String ToString() {
-        return "id: " + this.getId() + ", room: " + this.getRoom() + ", employee: " + this.getEmployee() + ", date: " + this.getDate() + ", start: " + this.getStartTime() + ", end: " + this.getEndTime() + ", weekdays: " + this.WeekdaysToString();
+        return "id: " + this.getId()
+                + ", room: " + this.getRoom()
+                + ", employee: " + this.getEmployee()
+                + ", date: " + this.getDate()
+                + ", start: " + this.getStartTime()
+                + ", end: " + this.getEndTime()
+                + ", weekdays: " + this.WeekdaysToString()
+                + ", purpose: " + this.getPurpose()
+                + ", participantsCount: " + this.getParticipantsCount();
     }
 }

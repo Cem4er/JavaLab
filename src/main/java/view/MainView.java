@@ -38,6 +38,12 @@ public class MainView {
     private final TableColumn<MeetingRecords, String> employeeColumn =
             new TableColumn<>("Сотрудник");
 
+    private final TableColumn<MeetingRecords, String> purposeColumn =
+            new TableColumn<>("Цель бронирования");
+
+    private final TableColumn<MeetingRecords, String> participantsCountColumn =
+            new TableColumn<>("Число посетителей");
+
     private final TableColumn<MeetingRecords, String> dateColumn =
             new TableColumn<>("Дата");
 
@@ -146,6 +152,8 @@ public class MainView {
                 typeColumn,
                 roomColumn,
                 employeeColumn,
+                purposeColumn,
+                participantsCountColumn,
                 dateColumn,
                 startColumn,
                 endColumn,
@@ -270,6 +278,14 @@ public class MainView {
 
     public TableColumn<MeetingRecords, String> getEmployeeColumn() {
         return employeeColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getPurposeColumn() {
+        return purposeColumn;
+    }
+
+    public TableColumn<MeetingRecords, String> getParticipantsCountColumn() {
+        return participantsCountColumn;
     }
 
     public TableColumn<MeetingRecords, String> getDateColumn() {

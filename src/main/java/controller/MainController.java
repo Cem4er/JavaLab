@@ -7,6 +7,8 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 import model.*;
@@ -14,6 +16,7 @@ import view.MainView;
 import view.PerformanceDialog;
 import view.ConcurrencyDialog;
 import StorageUtil.AppSettings;
+import StorageUtil.Migration.MigrationV2ToV3;
 import StorageUtil.CsvReader;
 import StorageUtil.CsvWriter;
 import StorageUtil.Serialization.Serializer;
@@ -82,6 +85,18 @@ public class MainController {
         view.getEmployeeColumn().setCellValueFactory(
                 cell -> new javafx.beans.property.SimpleStringProperty(
                         cell.getValue().getEmployee()
+                )
+        );
+
+        view.getPurposeColumn().setCellValueFactory(
+                cell -> new javafx.beans.property.SimpleStringProperty(
+                        cell.getValue().getPurpose()
+                )
+        );
+
+        view.getParticipantsCountColumn().setCellValueFactory(
+                cell -> new javafx.beans.property.SimpleStringProperty(
+                        String.valueOf(cell.getValue().getParticipantsCount())
                 )
         );
 
@@ -629,11 +644,7 @@ public class MainController {
     private static class LoadingResult {
         private final BookingTree<MeetingRecords> tree;
         private final int skipped;
-
-        private LoadingResult(
-                BookingTree<MeetingRecords> tree,
-                int skipped
-        ) {
+        private LoadingResult(BookingTree<MeetingRecords> tree, int skipped) {
             this.tree = tree;
             this.skipped = skipped;
         }
@@ -647,6 +658,107 @@ public class MainController {
         view.getDeleteButton().setDisable(true);
         view.getGenerateButton().setDisable(true);
 
+        view.getProgressBar().setProgress(-1);
+        view.getProgressBar().setVisible(true);
+        view.getProgressBar().setManaged(true);
+        view.getStatusLabel().setText("Проверка версии файла...");
+
+        Task<Integer> versionTask = new Task<>() {
+            @Override
+            protected Integer call() throws IOException {
+                String fileName = file.getName().toLowerCase();
+
+                if (fileName.endsWith(".csv")) {
+                    return csvReader.getFileVersion(file.getAbsolutePath());
+                }
+                if (fileName.endsWith(".json")) {
+                    return jsonSerializer.getFileVersion(file.toPath());
+                }
+                if (fileName.endsWith(".bin")) {
+                    return binarySerializer.getFileVersion(file.toPath());
+                }
+
+                throw new IOException(
+                        "Неподдерживаемый формат файла. Используйте CSV, JSON или BIN."
+                );
+            }
+        };
+
+        versionTask.setOnSucceeded(event -> {
+            view.getProgressBar().setProgress(0);
+            view.getProgressBar().setVisible(false);
+            view.getProgressBar().setManaged(false);
+
+            int fileVersion = versionTask.getValue();
+
+            if (fileVersion < 1) {
+                restoreLoadingControls();
+                showError(
+                        "Неподдерживаемая версия файла",
+                        "Версия файла должна быть не меньше 1. Обнаружена версия: "
+                                + fileVersion
+                );
+                view.getStatusLabel().setText("Ошибка загрузки файла");
+                return;
+            }
+
+            if (fileVersion > MigrationV2ToV3.TARGET_VERSION) {
+                restoreLoadingControls();
+                showError(
+                        "Файл создан в более новой версии",
+                        "Версия файла: " + fileVersion
+                                + ". Текущая версия приложения поддерживает форматы до версии "
+                                + MigrationV2ToV3.TARGET_VERSION + "."
+                );
+                view.getStatusLabel().setText("Версия файла не поддерживается");
+                return;
+            }
+
+            if (fileVersion < MigrationV2ToV3.TARGET_VERSION) {
+                Alert migrationAlert = new Alert(Alert.AlertType.CONFIRMATION);
+                migrationAlert.setTitle("Миграция данных");
+                migrationAlert.setHeaderText("Обнаружен файл старой версии");
+                migrationAlert.setContentText(
+                        "Файл версии " + fileVersion
+                                + ". При загрузке данные будут автоматически преобразованы до версии "
+                                + MigrationV2ToV3.TARGET_VERSION
+                                + ". Исходный файл не изменится. Продолжить?"
+                );
+                migrationAlert.getButtonTypes().setAll(ButtonType.YES, ButtonType.NO);
+                if (migrationAlert.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+                    restoreLoadingControls();
+                    view.getStatusLabel().setText("Загрузка отменена");
+                    return;
+                }
+            }
+
+            startLoadingData(file, savePath, fileVersion);
+        });
+
+        versionTask.setOnFailed(event -> {
+            view.getProgressBar().setProgress(0);
+            view.getProgressBar().setVisible(false);
+            view.getProgressBar().setManaged(false);
+            restoreLoadingControls();
+
+            Throwable exception = versionTask.getException();
+            showError(
+                    "Ошибка загрузки",
+                    "Не удалось прочитать заголовок файла. Возможно, файл повреждён "
+                            + "или имеет неподдерживаемый формат:\n"
+                            + (exception == null
+                            ? "Неизвестная ошибка"
+                            : exception.getMessage())
+            );
+            view.getStatusLabel().setText("Ошибка загрузки файла");
+        });
+
+        Thread versionThread = new Thread(versionTask, "file-version-task");
+        versionThread.setDaemon(true);
+        versionThread.start();
+    }
+
+    private void startLoadingData(File file, boolean savePath, int fileVersion) {
         view.getProgressBar().setProgress(0);
         view.getProgressBar().setVisible(true);
         view.getProgressBar().setManaged(true);
@@ -739,14 +851,7 @@ public class MainController {
             }
 
             view.getStatusLabel().setText("Файл загружен: " + file.getName());
-            view.getLoadButton().setDisable(false);
-            view.getSaveButton().setDisable(false);
-            view.getAddButton().setDisable(false);
-            view.getGenerateButton().setDisable(false);
-            MeetingRecords selected = view.getBookingsTable()
-                    .getSelectionModel().getSelectedItem();
-            view.getEditButton().setDisable(!(selected instanceof Editable));
-            view.getDeleteButton().setDisable(selected == null);
+            restoreLoadingControls();
 
             String[] errors = file.getName().toLowerCase().endsWith(".csv")
                     ? csvReader.getErrors()
@@ -770,15 +875,7 @@ public class MainController {
             view.getProgressBar().setProgress(0);
             view.getProgressBar().setVisible(false);
             view.getProgressBar().setManaged(false);
-
-            view.getLoadButton().setDisable(false);
-            view.getSaveButton().setDisable(false);
-            view.getAddButton().setDisable(false);
-            view.getGenerateButton().setDisable(false);
-            MeetingRecords selected = view.getBookingsTable()
-                    .getSelectionModel().getSelectedItem();
-            view.getEditButton().setDisable(!(selected instanceof Editable));
-            view.getDeleteButton().setDisable(selected == null);
+            restoreLoadingControls();
 
             Throwable exception = task.getException();
             showError(
@@ -796,6 +893,18 @@ public class MainController {
         thread.start();
     }
 
+    private void restoreLoadingControls() {
+        view.getLoadButton().setDisable(false);
+        view.getSaveButton().setDisable(false);
+        view.getAddButton().setDisable(false);
+        view.getGenerateButton().setDisable(false);
+
+        MeetingRecords selected = view.getBookingsTable()
+                .getSelectionModel().getSelectedItem();
+        view.getEditButton().setDisable(!(selected instanceof Editable));
+        view.getDeleteButton().setDisable(selected == null);
+    }
+
     private void saveFile() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Экспорт данных");
@@ -807,57 +916,83 @@ public class MainController {
         FileChooser.ExtensionFilter binaryFilter =
                 new FileChooser.ExtensionFilter("Binary (*.bin)", "*.bin");
 
-        fileChooser.getExtensionFilters().addAll(
-                csvFilter,
-                jsonFilter,
-                binaryFilter
-        );
+        fileChooser.getExtensionFilters().addAll(csvFilter, jsonFilter, binaryFilter);
         fileChooser.setSelectedExtensionFilter(csvFilter);
 
         File file = fileChooser.showSaveDialog(getWindow());
-
         if (file == null) {
             return;
         }
 
-        FileChooser.ExtensionFilter selectedFilter =
-                fileChooser.getSelectedExtensionFilter();
-        String extension;
-
-        if (selectedFilter == jsonFilter) {
-            extension = ".json";
-        } else if (selectedFilter == binaryFilter) {
-            extension = ".bin";
-        } else {
-            extension = ".csv";
-        }
+        FileChooser.ExtensionFilter selectedFilter = fileChooser.getSelectedExtensionFilter();
+        String extension = selectedFilter == jsonFilter
+                ? ".json"
+                : selectedFilter == binaryFilter ? ".bin" : ".csv";
 
         if (!file.getName().toLowerCase().endsWith(extension)) {
             file = new File(file.getAbsolutePath() + extension);
         }
 
+        ChoiceDialog<Integer> versionDialog = new ChoiceDialog<>(
+                MigrationV2ToV3.TARGET_VERSION,
+                1,
+                2,
+                MigrationV2ToV3.TARGET_VERSION
+        );
+        versionDialog.setTitle("Версия формата");
+        versionDialog.setHeaderText("Выберите версию сохраняемого файла");
+        versionDialog.setContentText("Версия:");
+        var selectedVersion = versionDialog.showAndWait();
+        if (selectedVersion.isEmpty()) {
+            return;
+        }
+
+        int version = selectedVersion.get();
+        MeetingRecords[] records = bookingTree.toArray();
+
+        if (version < MigrationV2ToV3.TARGET_VERSION) {
+            Alert downgradeAlert = new Alert(Alert.AlertType.WARNING);
+            downgradeAlert.setTitle("Возможная потеря данных");
+            downgradeAlert.setHeaderText("Экспорт в старую версию формата");
+
+            if (version == 1) {
+                downgradeAlert.setContentText(
+                        "При экспорте в версию 1 будут потеряны поля «Цель бронирования» "
+                                + "и «Число посетителей» у всех записей. "
+                                + "Восстановить эти значения из такого файла будет невозможно. "
+                                + "Продолжить экспорт?"
+                );
+            } else {
+                downgradeAlert.setContentText(
+                        "При экспорте в версию 2 будет потеряно поле «Число посетителей» "
+                                + "у всех записей. После повторной загрузки для него будет "
+                                + "установлено значение по умолчанию: 1. Продолжить экспорт?"
+                );
+            }
+
+            downgradeAlert.getButtonTypes().setAll(ButtonType.YES, ButtonType.NO);
+            if (downgradeAlert.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+                view.getStatusLabel().setText("Экспорт отменён");
+                return;
+            }
+        }
+
         try {
             if (extension.equals(".csv")) {
-                csvWriter.writeFile(
-                        file.getAbsolutePath(),
-                        bookingTree.toArray()
-                );
+                csvWriter.writeFile(file.getAbsolutePath(), records, version);
             } else {
                 Serializer serializer = extension.equals(".json")
                         ? jsonSerializer
                         : binarySerializer;
-                serializer.serialize(bookingTree.toArray(), file.toPath());
+                serializer.serialize(records, file.toPath(), version);
             }
 
             AppSettings.saveLastFile(file.getAbsolutePath());
             view.getStatusLabel().setText(
-                    "Файл сохранён: " + file.getName()
+                    "Файл сохранён: " + file.getName() + " (версия " + version + ")"
             );
         } catch (IOException ex) {
-            showError(
-                    "Ошибка сохранения",
-                    "Не удалось сохранить файл:\n" + ex.getMessage()
-            );
+            showError("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
         }
     }
 

@@ -24,6 +24,8 @@ public class BookingDialog {
     private final TextField idField = new TextField();
     private final TextField roomField = new TextField();
     private final TextField employeeField = new TextField();
+    private final TextField purposeField = new TextField();
+    private final TextField participantsCountField = new TextField("1");
 
     private final DatePicker datePicker = new DatePicker();
 
@@ -90,15 +92,17 @@ public class BookingDialog {
         grid.addRow(1, new Label("ID:"), idField);
         grid.addRow(2, new Label("Комната:"), roomField);
         grid.addRow(3, new Label("Сотрудник:"), employeeField);
-        grid.addRow(4, new Label("Дата:"), datePicker);
-        grid.addRow(5, new Label("Начало:"), startField);
-        grid.addRow(6, new Label("Конец:"), endField);
+        grid.addRow(4, new Label("Цель бронирования:"), purposeField);
+        grid.addRow(5, new Label("Число посетителей:"), participantsCountField);
+        grid.addRow(6, new Label("Дата:"), datePicker);
+        grid.addRow(7, new Label("Начало:"), startField);
+        grid.addRow(8, new Label("Конец:"), endField);
 
         FlowPane weekdaysPane = new FlowPane(10, 5);
         weekdaysPane.getChildren().addAll(weekdayBoxes);
 
-        grid.add(new Label("Дни недели:"), 0, 7);
-        grid.add(weekdaysPane, 1, 7);
+        grid.add(new Label("Дни недели:"), 0, 9);
+        grid.add(weekdaysPane, 1, 9);
 
         dialog.getDialogPane().setContent(grid);
     }
@@ -112,6 +116,8 @@ public class BookingDialog {
         idField.setText(String.valueOf(original.getId()));
         roomField.setText(String.valueOf(original.getRoom()));
         employeeField.setText(original.getEmployee());
+        purposeField.setText(original.getPurpose());
+        participantsCountField.setText(String.valueOf(original.getParticipantsCount()));
         datePicker.setValue(original.getDate());
 
         startField.setText(
@@ -178,7 +184,7 @@ public class BookingDialog {
                         event.consume();
                         showError(
                                 "Ошибка ввода",
-                                "ID и номер комнаты должны быть числами"
+                                "ID, номер комнаты и число посетителей должны быть целыми числами"
                         );
 
                     } catch (DateTimeParseException ex) {
@@ -204,6 +210,8 @@ public class BookingDialog {
         int room = Integer.parseInt(roomField.getText());
 
         String employee = employeeField.getText();
+        String purpose = purposeField.getText();
+        int participantsCount = Integer.parseInt(participantsCountField.getText().trim());
         var date = datePicker.getValue();
 
         var start = java.time.LocalTime.parse(
@@ -236,12 +244,14 @@ public class BookingDialog {
             }
 
             result = new RegularBooking(
-                    id, room, employee, date, start, end, exactWeekdays
+                    id, room, employee, date, start, end, exactWeekdays,
+                    purpose, participantsCount
             );
 
         } else {
             result = new Booking(
-                    id, room, employee, date, start, end
+                    id, room, employee, date, start, end,
+                    purpose, participantsCount
             );
         }
 
