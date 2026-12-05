@@ -37,33 +37,85 @@ public class CsvReader {
         try (BufferedReader reader = Files.newBufferedReader(
                 Path.of(filePath), StandardCharsets.UTF_8
         )) {
-            String header = reader.readLine();
+            String firstLine = reader.readLine();
 
-            if (header == null || header.isBlank()) {
+            if (firstLine == null || firstLine.isBlank()) {
                 throw new IOException("CSV-файл пуст или не содержит заголовок");
             }
 
-            String[] columns = parseCsvLine(header, 1);
+            String headerLine = firstLine;
+            int version;
 
-            if (columns.length == V1_FIELD_COUNT
-                    && "weekdays".equalsIgnoreCase(columns[7].trim())) {
-                return 1;
+            if (firstLine.startsWith("#schema_version=")) {
+                String versionValue = firstLine.substring("#schema_version=".length()).trim();
+
+                try {
+                    version = Integer.parseInt(versionValue);
+                } catch (NumberFormatException exception) {
+                    throw new IOException("Некорректная версия CSV-файла: " + versionValue, exception);
+                }
+
+                if (version < 1 || version > 3) {
+                    throw new IOException("Неподдерживаемая версия CSV-файла: " + version);
+                }
+
+                headerLine = reader.readLine();
+                if (headerLine == null || headerLine.isBlank()) {
+                    throw new IOException("В CSV-файле отсутствует заголовок столбцов");
+                }
+
+                validateHeader(headerLine, version);
+                return version;
             }
 
-            if (columns.length == V2_FIELD_COUNT
-                    && "purpose".equalsIgnoreCase(columns[8].trim())) {
-                return 2;
-            }
-
-            if (columns.length == V3_FIELD_COUNT
-                    && "purpose".equalsIgnoreCase(columns[8].trim())
-                    && "participantsCount".equalsIgnoreCase(columns[9].trim())) {
-                return 3;
-            }
-
-            throw new IOException("Неизвестный заголовок CSV-файла");
+            return detectLegacyVersion(headerLine);
         } catch (CsvParseException exception) {
             throw new IOException("Некорректный заголовок CSV-файла", exception);
+        }
+    }
+
+    private int detectLegacyVersion(String headerLine) throws IOException, CsvParseException {
+        String[] columns = parseCsvLine(headerLine, 1);
+
+        if (columns.length == V1_FIELD_COUNT
+                && "weekdays".equalsIgnoreCase(columns[7].trim())) {
+            return 1;
+        }
+
+        if (columns.length == V2_FIELD_COUNT
+                && "purpose".equalsIgnoreCase(columns[8].trim())) {
+            return 2;
+        }
+
+        if (columns.length == V3_FIELD_COUNT
+                && "purpose".equalsIgnoreCase(columns[8].trim())
+                && "participantsCount".equalsIgnoreCase(columns[9].trim())) {
+            return 3;
+        }
+
+        throw new IOException("Неизвестный заголовок CSV-файла");
+    }
+
+    private void validateHeader(String headerLine, int version) throws IOException, CsvParseException {
+        String[] columns = parseCsvLine(headerLine, 2);
+        int expectedCount = version == 1 ? V1_FIELD_COUNT
+                : version == 2 ? V2_FIELD_COUNT : V3_FIELD_COUNT;
+
+        if (columns.length != expectedCount) {
+            throw new IOException("Заголовок CSV не соответствует указанной версии " + version);
+        }
+
+        String[] expectedColumns = version == 1
+                ? new String[]{"type", "id", "room", "employee", "data", "start", "end", "weekdays"}
+                : version == 2
+                ? new String[]{"type", "id", "room", "employee", "data", "start", "end", "weekdays", "purpose"}
+                : new String[]{"type", "id", "room", "employee", "data", "start", "end", "weekdays", "purpose", "participantsCount"};
+
+        for (int i = 0; i < expectedColumns.length; i++) {
+            if (!expectedColumns[i].equalsIgnoreCase(columns[i].trim())) {
+                throw new IOException("Некорректный столбец " + (i + 1)
+                        + " в заголовке CSV для версии " + version);
+            }
         }
     }
 
@@ -101,13 +153,17 @@ public class CsvReader {
 
         try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             String line;
-            boolean isFirstLine = true;
+            boolean hasVersionHeader;
+            try (BufferedReader headerReader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                String firstLine = headerReader.readLine();
+                hasVersionHeader = firstLine != null && firstLine.startsWith("#schema_version=");
+            }
+            int headerLinesToSkip = hasVersionHeader ? 2 : 1;
 
             while ((line = reader.readLine()) != null) {
                 processedLines++;
 
-                if (isFirstLine) {
-                    isFirstLine = false;
+                if (processedLines <= headerLinesToSkip) {
                     progressListener.accept(processedLines, progressTotal);
                     continue;
                 }

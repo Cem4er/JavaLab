@@ -33,6 +33,9 @@ public class CsvWriter {
                 StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING
         )) {
+            writer.write("#schema_version=" + version);
+            writer.newLine();
+
             if (version == 1) {
                 writer.write("type,id,room,employee,data,start,end,weekdays");
             } else if (version == 2) {
