@@ -59,6 +59,7 @@ public class MainView {
     private final Button addButton = new Button("Добавить");
     private final Button editButton = new Button("Изменить");
     private final Button deleteButton = new Button("Удалить");
+    private final Button refreshButton = new Button("Обновить");
 
     private final Button loadButton = new Button("Загрузить файл");
     private final Button saveButton = new Button("Сохранить файл");
@@ -89,7 +90,8 @@ public class MainView {
                 10,
                 addButton,
                 editButton,
-                deleteButton
+                deleteButton,
+                refreshButton
         );
 
         editPanel.setAlignment(Pos.CENTER_LEFT);
@@ -218,6 +220,10 @@ public class MainView {
 
     public Button getDeleteButton() {
         return deleteButton;
+    }
+
+    public Button getRefreshButton() {
+        return refreshButton;
     }
 
     public Button getLoadButton() {

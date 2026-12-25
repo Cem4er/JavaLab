@@ -114,6 +114,8 @@ public class BookingDialog {
         }
 
         idField.setText(String.valueOf(original.getId()));
+        idField.setEditable(false);
+        idField.setFocusTraversable(false);
         roomField.setText(String.valueOf(original.getRoom()));
         employeeField.setText(original.getEmployee());
         purposeField.setText(original.getPurpose());

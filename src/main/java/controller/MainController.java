@@ -1,8 +1,8 @@
-
 package controller;
 
 import dataStructure.BookingTree;
 import dataStructure.Node;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -22,6 +22,8 @@ import StorageUtil.CsvWriter;
 import StorageUtil.Serialization.Serializer;
 import StorageUtil.Serialization.JsonSerializer;
 import StorageUtil.Serialization.BinarySerializer;
+import service.BookingGateway;
+import api.ApiClient;
 
 import java.io.File;
 import java.io.IOException;
@@ -33,6 +35,10 @@ import java.util.List;
 public class MainController {
 
     private final MainView view;
+    private final BookingGateway bookingService;
+    private final ApiClient apiClient;
+    private final Runnable bookingChangeListener = this::scheduleRefreshBookings;
+    private volatile boolean disposed;
 
     private final Comparator<MeetingRecords> bookingComparator =
             Comparator.comparing(MeetingRecords::getDate)
@@ -54,13 +60,21 @@ public class MainController {
     private final DataGenerator dataGenerator = new DataGenerator();
     private Task<BookingTree<MeetingRecords>> generationTask;
 
-    public MainController(MainView view) {
+    public MainController(MainView view, BookingGateway bookingService, ApiClient apiClient) {
         this.view = view;
+        this.bookingService = bookingService;
+        this.apiClient = apiClient;
+        this.bookingService.addChangeListener(bookingChangeListener);
 
         configureTable();
         configureButtons();
-        view.getTreePanel().redraw(bookingTree);
-        loadLastFile();
+        try {
+            refreshBookings();
+            view.getStatusLabel().setText("Подключено к серверу. Записей: " + bookings.size());
+        } catch (RuntimeException ex) {
+            view.getStatusLabel().setText("Нет соединения с сервером");
+            showError("Ошибка подключения", ex.getMessage());
+        }
     }
 
     private void configureTable() {
@@ -128,6 +142,8 @@ public class MainController {
         );
 
         view.getBookingsTable().setItems(bookings);
+        view.getEditButton().setDisable(true);
+        view.getDeleteButton().setDisable(true);
 
         view.getBookingsTable()
                 .getSelectionModel()
@@ -189,6 +205,7 @@ public class MainController {
         view.getAddButton().setOnAction(event -> addBooking());
         view.getEditButton().setOnAction(event -> editBooking());
         view.getDeleteButton().setOnAction(event -> deleteSelected());
+        view.getRefreshButton().setOnAction(event -> refreshFromService());
         view.getLoadButton().setOnAction(event -> loadFile());
         view.getSaveButton().setOnAction(event -> saveFile());
         view.getGenerateButton().setOnAction(event -> generateBookings());
@@ -313,7 +330,7 @@ public class MainController {
             return;
         }
 
-        MeetingRecords[] existingRecords = bookingTree.toArray();
+        MeetingRecords[] existingRecords = bookingService.findAll();
 
         int maxId = 0;
         int maxRoom = 0;
@@ -349,13 +366,18 @@ public class MainController {
                 return;
             }
 
-            bookingTree = generatedTree;
-            printTreeDiagnostics();
-            refreshBookings();
-            view.getStatusLabel().setText(
-                    "Генерация завершена. Всего записей: "
-                            + bookingTree.getSize()
-            );
+            try {
+                bookingService.replaceAll(generatedTree.toArray());
+                refreshBookings();
+                printTreeDiagnostics();
+                view.getStatusLabel().setText(
+                        "Генерация завершена. Всего записей: "
+                                + bookingService.findAll().length
+                );
+            } catch (RuntimeException ex) {
+                showError("Ошибка генерации", ex.getMessage());
+                view.getStatusLabel().setText("Не удалось сохранить сгенерированные записи");
+            }
         });
 
         generationTask.setOnCancelled(event -> {
@@ -399,6 +421,7 @@ public class MainController {
         view.getDeleteButton().setDisable(disabled);
         view.getLoadButton().setDisable(disabled);
         view.getSaveButton().setDisable(disabled);
+        view.getRefreshButton().setDisable(disabled);
     }
 
     private void finishGeneration() {
@@ -515,28 +538,67 @@ public class MainController {
             MeetingRecords candidate,
             MeetingRecords excluded
     ) {
-        MeetingRecords[] conflicts = bookingTree.findRoomConflicts(
-                candidate.getRoom(),
-                candidate.getDate(),
-                candidate.getStartTime(),
-                candidate.getEndTime()
-        );
+        Integer excludedId = excluded == null ? null : excluded.getId();
+        return bookingService.hasRoomConflict(candidate, excludedId);
+    }
 
-        for (MeetingRecords conflict : conflicts) {
-            if (conflict != excluded) {
-                return true;
-            }
+    private void scheduleRefreshBookings() {
+        if (disposed) {
+            return;
         }
 
-        return false;
+        Runnable refreshAction = () -> {
+            if (!disposed) {
+                try {
+                    refreshBookings();
+                } catch (RuntimeException ex) {
+                    showError("Ошибка автоматического обновления", ex.getMessage());
+                }
+            }
+        };
+
+        if (Platform.isFxApplicationThread()) {
+            refreshAction.run();
+        } else {
+            Platform.runLater(refreshAction);
+        }
+    }
+
+    public void dispose() {
+        disposed = true;
+        bookingService.removeChangeListener(bookingChangeListener);
     }
 
     private void refreshBookings() {
-        bookings.setAll(bookingTree.toArray());
+        MeetingRecords[] records = bookingService.findAll();
+        bookings.setAll(records);
+
+        BookingTree<MeetingRecords> displayTree =
+                new BookingTree<>(bookingComparator);
+
+        for (MeetingRecords record : records) {
+            displayTree.insert(record);
+        }
+
+        bookingTree = displayTree;
         view.getTreePanel().redraw(bookingTree);
     }
 
+    private void refreshFromService() {
+        try {
+            refreshBookings();
+            view.getStatusLabel().setText(
+                    "Данные обновлены. Всего записей: " + bookings.size()
+            );
+        } catch (RuntimeException ex) {
+            showError("Ошибка обновления", ex.getMessage());
+            view.getStatusLabel().setText("Не удалось обновить данные");
+        }
+    }
+
     private void addBooking() {
+        refreshBookings();
+
         BookingDialog bookingDialog = new BookingDialog(
                 getWindow(),
                 null,
@@ -545,17 +607,14 @@ public class MainController {
         );
 
         bookingDialog.showAndWait().ifPresent(newBooking -> {
-            if (!bookingTree.insert(newBooking)) {
-                showError(
-                        "Ошибка добавления",
-                        "Такая бронь уже существует в дереве"
-                );
-                return;
+            try {
+                bookingService.add(newBooking);
+                refreshBookings();
+                view.getStatusLabel().setText("Бронь добавлена");
+            } catch (RuntimeException ex) {
+                showError("Ошибка добавления", ex.getMessage());
+                refreshBookings();
             }
-
-            refreshBookings();
-
-            view.getStatusLabel().setText("Бронь добавлена");
         });
     }
 
@@ -568,31 +627,33 @@ public class MainController {
             return;
         }
 
+        MeetingRecords selectedRecord;
+
+        try {
+            selectedRecord = bookingService.findById(selected.getId());
+        } catch (RuntimeException ex) {
+            refreshBookings();
+            showError("Ошибка редактирования", ex.getMessage());
+            return;
+        }
+
         BookingDialog bookingDialog = new BookingDialog(
                 getWindow(),
-                selected,
+                selectedRecord,
                 bookings,
-                candidate -> hasRoomConflict(candidate, selected)
+                candidate -> hasRoomConflict(candidate, selectedRecord)
         );
 
+        MeetingRecords original = selectedRecord;
         bookingDialog.showAndWait().ifPresent(updatedBooking -> {
-            bookingTree.delete(selected);
-
-            if (!bookingTree.insert(updatedBooking)) {
-                bookingTree.insert(selected);
+            try {
+                bookingService.update(original.getId(), updatedBooking);
                 refreshBookings();
-
-                showError(
-                        "Ошибка редактирования",
-                        "Не удалось обновить бронь"
-                );
-
-                return;
+                view.getStatusLabel().setText("Бронь изменена");
+            } catch (RuntimeException ex) {
+                showError("Ошибка редактирования", ex.getMessage());
+                refreshBookings();
             }
-
-            refreshBookings();
-
-            view.getStatusLabel().setText("Бронь изменена");
         });
     }
 
@@ -605,9 +666,13 @@ public class MainController {
             return;
         }
 
-        if (bookingTree.delete(selected)) {
+        try {
+            bookingService.delete(selected.getId());
             refreshBookings();
             view.getStatusLabel().setText("Бронь удалена");
+        } catch (RuntimeException ex) {
+            refreshBookings();
+            showError("Ошибка удаления", ex.getMessage());
         }
     }
 
@@ -653,6 +718,7 @@ public class MainController {
     private void startLoading(File file, boolean savePath) {
         view.getLoadButton().setDisable(true);
         view.getSaveButton().setDisable(true);
+        view.getRefreshButton().setDisable(true);
         view.getAddButton().setDisable(true);
         view.getEditButton().setDisable(true);
         view.getDeleteButton().setDisable(true);
@@ -842,7 +908,23 @@ public class MainController {
             view.getProgressBar().setManaged(false);
 
             LoadingResult result = task.getValue();
-            bookingTree = result.tree;
+
+            try {
+                String extension = file.getName().toLowerCase();
+                if (result.skipped == 0
+                        && fileVersion == MigrationV2ToV3.TARGET_VERSION
+                        && (extension.endsWith(".json") || extension.endsWith(".bin"))) {
+                    String format = extension.endsWith(".json") ? "json" : "bin";
+                    apiClient.importData(format, java.nio.file.Files.readAllBytes(file.toPath()));
+                } else {
+                    bookingService.replaceAll(result.tree.toArray());
+                }
+            } catch (IOException | RuntimeException ex) {
+                restoreLoadingControls();
+                showError("Ошибка загрузки", ex.getMessage());
+                view.getStatusLabel().setText("Файл не загружен: данные конфликтуют с требованиями хранилища");
+                return;
+            }
 
             refreshBookings();
 
@@ -896,6 +978,7 @@ public class MainController {
     private void restoreLoadingControls() {
         view.getLoadButton().setDisable(false);
         view.getSaveButton().setDisable(false);
+        view.getRefreshButton().setDisable(false);
         view.getAddButton().setDisable(false);
         view.getGenerateButton().setDisable(false);
 
@@ -948,8 +1031,6 @@ public class MainController {
         }
 
         int version = selectedVersion.get();
-        MeetingRecords[] records = bookingTree.toArray();
-
         if (version < MigrationV2ToV3.TARGET_VERSION) {
             Alert downgradeAlert = new Alert(Alert.AlertType.WARNING);
             downgradeAlert.setTitle("Возможная потеря данных");
@@ -978,21 +1059,20 @@ public class MainController {
         }
 
         try {
+            MeetingRecords[] records = bookingService.findAll();
             if (extension.equals(".csv")) {
                 csvWriter.writeFile(file.getAbsolutePath(), records, version);
             } else {
-                Serializer serializer = extension.equals(".json")
-                        ? jsonSerializer
-                        : binarySerializer;
-                serializer.serialize(records, file.toPath(), version);
+                byte[] content = apiClient.exportData(extension.substring(1), version);
+                java.nio.file.Files.write(file.toPath(), content);
             }
 
             AppSettings.saveLastFile(file.getAbsolutePath());
             view.getStatusLabel().setText(
                     "Файл сохранён: " + file.getName() + " (версия " + version + ")"
             );
-        } catch (IOException ex) {
-            showError("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
+        } catch (IOException | RuntimeException ex) {
+            showError("Ошибка экспорта", "Не удалось получить данные с сервера или сохранить файл:\n" + ex.getMessage());
         }
     }
 
